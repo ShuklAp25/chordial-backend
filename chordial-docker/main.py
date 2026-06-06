@@ -62,7 +62,7 @@ async def fragments(
         )
 
     input_audio_path = None
-    output_m4a_path = None
+    output_mp3_path = None
 
     try:
         if "audio/webm" in content_type:
@@ -70,27 +70,30 @@ async def fragments(
                 tmp_webm.write(audio_bytes)
                 input_audio_path = tmp_webm.name
 
-            with tempfile.NamedTemporaryFile(suffix=".m4a", delete=False) as tmp_m4a:
-                output_m4a_path = tmp_m4a.name
+            with tempfile.NamedTemporaryFile(suffix=".mp3", delete=False) as tmp_mp3:
+                output_mp3_path = tmp_mp3.name
 
-            # Convert webm to m4a using ffmpeg
+            # Convert webm to mp3 using ffmpeg
             command = [
                 "ffmpeg",
                 "-i", input_audio_path,
-                "-c:a", "aac",
-                output_m4a_path
+                "-vn",
+                "-acodec", "libmp3lame",
+                "-b:a", "128k",
+                "-ac", "1",
+                output_mp3_path
             ]
             process = subprocess.run(command, capture_output=True, text=True, check=True)
             print(f"DEBUG ffmpeg stdout: {process.stdout}")
             print(f"DEBUG ffmpeg stderr: {process.stderr}")
 
-            tmp_path = output_m4a_path
+            tmp_path = output_mp3_path
         else:
-            # For other allowed formats, save directly as m4a
-            with tempfile.NamedTemporaryFile(suffix=".m4a", delete=False) as tmp_m4a:
-                tmp_m4a.write(audio_bytes)
-                tmp_path = tmp_m4a.name
-                output_m4a_path = tmp_m4a.name
+            # For other allowed formats, save directly as mp3 for fingerprinting
+            with tempfile.NamedTemporaryFile(suffix=".mp3", delete=False) as tmp_mp3:
+                tmp_mp3.write(audio_bytes)
+                tmp_path = tmp_mp3.name
+                output_mp3_path = tmp_mp3.name
 
         # Load audio and generate fingerprints
         y, sr = librosa.load(tmp_path, sr=None)
@@ -147,9 +150,9 @@ async def fragments(
                 os.remove(input_audio_path)
             except OSError:
                 pass
-        if output_m4a_path and os.path.exists(output_m4a_path):
+        if output_mp3_path and os.path.exists(output_mp3_path):
             try:
-                os.remove(output_m4a_path)
+                os.remove(output_mp3_path)
             except OSError:
                 pass
 
