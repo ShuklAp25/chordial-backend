@@ -1,4 +1,5 @@
 import os
+import subprocess
 import tempfile
 from typing import Any
 
@@ -35,6 +36,7 @@ async def fragments(
         "audio/mp4" in content_type
         or "audio/m4a" in content_type
         or "audio/aac" in content_type
+        or "audio/webm" in content_type  # Allow WebM format
         or "application/octet-stream" in content_type
     )
 
@@ -59,12 +61,37 @@ async def fragments(
             },
         )
 
-    # M4A is usually MPEG-4 audio, so .m4a is a safe temp suffix.
-    with tempfile.NamedTemporaryFile(suffix=".m4a", delete=False) as tmp:
-        tmp.write(audio_bytes)
-        tmp_path = tmp.name
+    input_audio_path = None
+    output_m4a_path = None
 
     try:
+        if "audio/webm" in content_type:
+            with tempfile.NamedTemporaryFile(suffix=".webm", delete=False) as tmp_webm:
+                tmp_webm.write(audio_bytes)
+                input_audio_path = tmp_webm.name
+
+            with tempfile.NamedTemporaryFile(suffix=".m4a", delete=False) as tmp_m4a:
+                output_m4a_path = tmp_m4a.name
+
+            # Convert webm to m4a using ffmpeg
+            command = [
+                "ffmpeg",
+                "-i", input_audio_path,
+                "-c:a", "aac",
+                output_m4a_path
+            ]
+            process = subprocess.run(command, capture_output=True, text=True, check=True)
+            print(f"DEBUG ffmpeg stdout: {process.stdout}")
+            print(f"DEBUG ffmpeg stderr: {process.stderr}")
+
+            tmp_path = output_m4a_path
+        else:
+            # For other allowed formats, save directly as m4a
+            with tempfile.NamedTemporaryFile(suffix=".m4a", delete=False) as tmp_m4a:
+                tmp_m4a.write(audio_bytes)
+                tmp_path = tmp_m4a.name
+                output_m4a_path = tmp_m4a.name
+
         # Load audio and generate fingerprints
         y, sr = librosa.load(tmp_path, sr=None)
         peaks = get_peaks(y, sr)
@@ -115,10 +142,16 @@ async def fragments(
         )
 
     finally:
-        try:
-            os.remove(tmp_path)
-        except OSError:
-            pass
+        if input_audio_path and os.path.exists(input_audio_path):
+            try:
+                os.remove(input_audio_path)
+            except OSError:
+                pass
+        if output_m4a_path and os.path.exists(output_m4a_path):
+            try:
+                os.remove(output_m4a_path)
+            except OSError:
+                pass
 
 @app.get("/pdf-proxy")
 async def pdf_proxy(url: str = Query(...)):
