@@ -1,0 +1,10 @@
+httpx
+requests
+fastapi
+uvicorn[standard]
+python-multipart
+mmh3
+mutagen
+numpy
+librosa
+scipy
